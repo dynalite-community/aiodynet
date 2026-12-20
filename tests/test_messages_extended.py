@@ -5,6 +5,7 @@ list doesn't pin down are raw, so these tests check byte placement, not units.
 """
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -452,11 +453,18 @@ def test_occupancy_detection_needs_a_bool() -> None:
         ("1c170c4a1b06ff", 27.06),  # decoded by the official network monitor
         ("1c130c4a164aff", 22.74),  # the office, 2026-11-19
         ("1c170c4a1a3bff", 26.59),
+        ("1c170c4a1525ff", 21.37),  # an Antumbra panel at one site
         ("1c170c4a0000ff", 0.0),
         ("1c170c4a7f63ff", 127.99),
-        ("1c170c4a8000ff", None),  # negative readings: encoding not seen yet
+        # Bit 7 of byte 4 is the sign: -(whole & 0x7F + hundredths / 100).
+        ("1c170c4a8032ff", -0.5),
+        ("1c170c4a8c19ff", -12.25),
+        ("1c170c4aff63ff", -127.99),
         ("1c170c4a1b64ff", None),  # hundredths over 99
-        ("1c170d4a1b06ff", None),  # not the temperature preference
+        ("1c170c4a8064ff", None),  # hundredths over 99, negative
+        ("1c170d4a1640ff", 22.64),  # setpoint (preference 0x0D)
+        ("1c170d4a8c19ff", -12.25),  # negative setpoint
+        ("1c170e4a1b06ff", None),  # not a temperature preference
     ],
 )
 def test_temperature(raw: str, temperature: float | None) -> None:
@@ -465,6 +473,14 @@ def test_temperature(raw: str, temperature: float | None) -> None:
     assert report.temperature == (
         None if temperature is None else pytest.approx(temperature)
     )
+
+
+def test_negative_zero_temperature_is_zero() -> None:
+    # 0x80 0x00 is a sign with no magnitude: read it as plain 0.0, not -0.0.
+    report = decode(Packet.from_hex("1c170c4a8000ff"))
+    assert isinstance(report, UserPreferenceReport)
+    assert report.temperature == 0.0
+    assert math.copysign(1.0, report.temperature) == 1.0
 
 
 def test_device_identify_version() -> None:
