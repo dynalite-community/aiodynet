@@ -313,8 +313,9 @@ _SET_CHANNEL_OPCODES = (
     Opcode.SET_CHANNEL_4_LEVEL,
 )
 
-_TEMPERATURE_PREFERENCE = 0x0C
-"""The user preference that holds a temperature."""
+_TEMPERATURE_PREFERENCES = (0x0C, 0x0D)
+"""The user preferences that hold a temperature: 0x0C is the room
+temperature and 0x0D the setpoint."""
 
 ALL_CHANNELS = 0xFF
 """The wire value some opcodes use for "every channel in the area"."""
@@ -1145,19 +1146,21 @@ class UserPreferenceReport(_UserPreferenceMessage):
 
     @property
     def temperature(self) -> float | None:
-        """The temperature in °C, for preference 0x0C (temperature).
+        """The temperature in °C, for preference 0x0C or 0x0D.
 
-        Byte 4 is whole degrees and byte 5 hundredths (0-99): the official
-        DyNet network monitor shows ``1b 06`` as +27.06 °C. ``None`` for other
-        preferences, for a hundredths byte over 99, and for byte 4 of 0x80 or
-        more, because how negative readings are sent hasn't been seen.
+        0x0C is the room temperature and 0x0D the setpoint, in the same
+        format. Byte 4 is whole degrees and byte 5 hundredths (0-99): the
+        official DyNet network monitor shows ``1b 06`` as +27.06 °C. Bit 7
+        of byte 4 is the sign, so ``8c 19`` is -12.25 °C, which matches the
+        range Dynalite documents (-127.99 to 127.99). ``80 00`` reads as
+        0.0, not -0.0. ``None`` for other preferences and for a hundredths
+        byte over 99.
         """
         whole, hundredths = self.value >> 8, self.value & 0xFF
-        if self.preference != _TEMPERATURE_PREFERENCE or whole >= 0x80:
+        if self.preference not in _TEMPERATURE_PREFERENCES or hundredths > 99:
             return None
-        if hundredths > 99:
-            return None
-        return whole + hundredths / 100
+        magnitude = (whole & 0x7F) + hundredths / 100
+        return -magnitude if whole & 0x80 and magnitude else magnitude
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

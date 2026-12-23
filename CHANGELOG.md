@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `UserPreferenceReport.temperature` reads negative temperatures: bit 7
+  of byte 4 is the sign, so `8c 19` is -12.25 °C (`80 00` is 0.0). It
+  used to return `None` for byte 4 of 0x80 or more. Positive readings are
+  unchanged.
+- `UserPreferenceReport.temperature` also decodes preference 0x0D, the
+  setpoint, which uses the same format as the room temperature (0x0C).
+
 ## 0.7.0 (2026-12-05)
 
 Minor release: the gateway's "Who are you" reply, which decoded as an
